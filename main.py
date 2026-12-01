@@ -24,11 +24,33 @@ def main() -> None:
     # Gate counts characters of the file content, so write exactly the
     # line: no trailing newline, no extra whitespace.
     text = LINE.strip()
-    assert 1 <= len(text) <= 199, f"entry must be 1-199 chars, got {len(text)}"
-    assert text.strip(), "entry must not be only whitespace"
-    os.makedirs("/output", exist_ok=True)
-    with open("/output/entry.txt", "w", encoding="utf-8", newline="") as f:
-        f.write(text)
+    if not (1 <= len(text) <= 199) or not text.strip():
+        raise SystemExit(f"entry must be 1-199 chars, got {len(text)}")
+    data = text.encode("utf-8")
+    # Try each output directory in turn: the grader's MAKEFUN_OUTPUT_DIR
+    # first, then /output, then a local out/ fallback. A directory that
+    # cannot be created or written is skipped instead of failing the run.
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    candidates = [output_dir, "/output", "out"]
+    seen = []
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.append(candidate)
+        try:
+            os.makedirs(candidate, exist_ok=True)
+            path = os.path.join(candidate, "entry.txt")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            # Read back and confirm the exact bytes landed before
+            # reporting success, so a silent short write can never
+            # pass as an entry.
+            with open(path, "rb") as f:
+                if f.read() == data:
+                    return
+        except OSError:
+            continue
+    raise SystemExit("could not write entry.txt to any output directory")
 
 
 if __name__ == "__main__":
